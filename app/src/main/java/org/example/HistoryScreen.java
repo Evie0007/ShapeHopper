@@ -1,5 +1,9 @@
 package org.example;
 
+import java.io.IOException;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
@@ -17,7 +21,7 @@ import javafx.scene.shape.QuadCurve;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
 
-/** Gameplay History. Shows placeholders until the game saves real results. */
+/** Gameplay History: stats and recent games from the history file. */
 public class HistoryScreen {
 
     private final Stage stage;
@@ -30,13 +34,7 @@ public class HistoryScreen {
         Label title = new Label("Gameplay History");
         title.getStyleClass().add("screen-title");
 
-        VBox stats = new VBox(14,
-                styled(new Label("Highest score:  —"), "stat-label"),
-                styled(new Label("Shapes discovered:  —"), "stat-label"),
-                styled(new Label("Challenges:  —"), "stat-label"),
-                styled(new Label("Record:"), "stat-label"),
-                styled(new Label("No games played yet"), "record-label"));
-        stats.setAlignment(Pos.CENTER_LEFT);
+        VBox stats = createStats();
 
         HBox content = new HBox(120, stats, createMascot());
         content.setAlignment(Pos.CENTER);
@@ -52,6 +50,40 @@ public class HistoryScreen {
         BorderPane.setAlignment(title, Pos.CENTER);
         root.setPadding(new Insets(30, 50, 30, 50));
         return root;
+    }
+
+    /** The stats on the left, read from the history file that GameScreen saves to. */
+    private VBox createStats() {
+        List<GameResult> results;
+        try {
+            results = ScoreHistory.forCurrentUser().load();
+        } catch (IOException e) {
+            results = List.of(); // show the empty screen instead of crashing
+            System.err.println("Could not load the history: " + e.getMessage());
+        }
+
+        VBox stats = new VBox(14,
+                styled(new Label("Highest score:  " + ScoreHistory.highestScore(results)), "stat-label"),
+                styled(new Label("Shapes discovered:  " + ScoreHistory.shapesDiscovered(results)
+                        + " / " + ShapeCatalog.ALL.size()), "stat-label"),
+                styled(new Label("Challenges:  " + results.size()), "stat-label"), // games played
+                styled(new Label("Record:"), "stat-label"));
+
+        if (results.isEmpty()) {
+            stats.getChildren().add(styled(new Label("No games played yet"), "record-label"));
+        }
+        for (GameResult result : ScoreHistory.mostRecent(results, 5)) {
+            stats.getChildren().add(styled(new Label(describe(result)), "record-label"));
+        }
+        stats.setAlignment(Pos.CENTER_LEFT);
+        return stats;
+    }
+
+    /** One line of the record, e.g. "Dec 1, 14:05   Level 3   150 pts". */
+    private String describe(GameResult result) {
+        String when = result.playedAt().format(DateTimeFormatter.ofPattern("MMM d, HH:mm"));
+        String reached = result.won() ? "All 5 levels!" : "Level " + result.levelReached();
+        return when + "   " + reached + "   " + result.score() + " pts";
     }
 
     private Label styled(Label label, String styleClass) {

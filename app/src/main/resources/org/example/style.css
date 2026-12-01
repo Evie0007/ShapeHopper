@@ -184,3 +184,33 @@
 .submit-button:hover .check-icon {
     -fx-stroke: white;
 }
+
+/* --- Game screen: messages and overlays --- */
+
+.start-message {
+    -fx-font-size: 30px;
+    -fx-text-fill: black;
+}
+
+.hint-label {
+    -fx-font-size: 16px;
+    -fx-text-fill: #555555;
+}
+
+/* Pause menu and end panel: covers the game so it is clearly stopped */
+.pause-overlay {
+    -fx-background-color: rgba(255, 255, 255, 0.92);
+}
+
+.overlay-title {
+    -fx-font-size: 60px;
+    -fx-font-weight: bold;
+    -fx-text-fill: black;
+    -fx-padding: 0 0 10 0;
+}
+
+.overlay-info {
+    -fx-font-size: 24px;
+    -fx-text-fill: black;
+    -fx-padding: 0 0 16 0;
+}
