@@ -64,14 +64,19 @@
 
 
 .answer-input {
-    -fx-font-size: 20px;
+    -fx-font-size: 24px;
     -fx-background-color: white;
     -fx-background-insets: 0;
     -fx-background-radius: 0;
     -fx-border-color: black;
     -fx-border-width: 2px;
-    -fx-padding: 8 12 8 12;
+    -fx-padding: 12 16 12 16;
     -fx-prompt-text-fill: #888888;
+}
+
+/* Stay solid white even while the box is turned off (before the game starts, during jumps) */
+.answer-input:disabled {
+    -fx-opacity: 1;
 }
 
 
@@ -165,7 +170,7 @@
     -fx-background-insets: 0;
     -fx-border-color: black;
     -fx-border-width: 2 2 2 0; 
-    -fx-padding: 0 14 0 14;
+    -fx-padding: 0 20 0 20;
     -fx-cursor: hand;
 }
 
@@ -197,15 +202,7 @@
     -fx-text-fill: #555555;
 }
 
-/* Background colours that match Scenery: sky on top, brown ground under the answer box */
-.game-screen {
-    -fx-background-color: #e4f5f4;
-}
-
-.ground-bar {
-    -fx-background-color: #9c7f80;
-}
-
+/* The game screen's sky and ground colours are set in GameScreen, from Scenery */
 .ground-bar .hint-label {
     -fx-text-fill: white; /* readable on the brown */
 }
@@ -213,6 +210,43 @@
 /* Pause menu and end panel: covers the game so it is clearly stopped */
 .pause-overlay {
     -fx-background-color: rgba(255, 255, 255, 0.92);
+}
+
+/* Shape Gallery details panel */
+.details-card {
+    -fx-background-color: white;
+    -fx-border-color: black;
+    -fx-border-width: 3px;
+    -fx-padding: 24 36 24 36;
+}
+
+.details-title {
+    -fx-font-size: 40px;
+    -fx-font-weight: bold;
+    -fx-text-fill: black;
+}
+
+.how-to-text {
+    -fx-font-size: 19px;
+    -fx-text-fill: black;
+}
+
+.details-heading {
+    -fx-font-size: 18px;
+    -fx-text-fill: #777777;
+    -fx-padding: 2 0 0 0; /* line up with the bigger text next to it */
+}
+
+.details-text {
+    -fx-font-size: 20px;
+    -fx-text-fill: black;
+    -fx-line-spacing: 2px;
+}
+
+.details-found {
+    -fx-font-size: 18px;
+    -fx-text-fill: #2f7d3a;
+    -fx-text-alignment: center;
 }
 
 .overlay-title {

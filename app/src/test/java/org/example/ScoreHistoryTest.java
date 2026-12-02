@@ -91,6 +91,14 @@ class ScoreHistoryTest {
     }
 
     @Test
+    void discoveredNamesListsEachShapeOnce() {
+        List<GameResult> games = List.of(
+                result(1, 20, "circle", "square"),
+                result(2, 20, "square", "oval"));
+        assertEquals(java.util.Set.of("circle", "square", "oval"), ScoreHistory.discoveredNames(games));
+    }
+
+    @Test
     void mostRecentIsNewestFirstAndLimited() {
         List<GameResult> games = List.of(result(1, 10), result(3, 30), result(2, 20));
         assertEquals(List.of(result(3, 30), result(2, 20)), ScoreHistory.mostRecent(games, 2));

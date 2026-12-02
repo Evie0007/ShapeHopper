@@ -24,17 +24,30 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.effect.BlurType;
+import javafx.scene.effect.DropShadow;
+import javafx.scene.effect.GaussianBlur;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.BackgroundImage;
+import javafx.scene.layout.BackgroundPosition;
+import javafx.scene.layout.BackgroundRepeat;
+import javafx.scene.layout.BackgroundSize;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Ellipse;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polyline;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.TextAlignment;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -66,11 +79,21 @@ public class GameScreen {
     private static final double POSE_SMOOTHING = 18; // how quickly limbs move to a new pose (higher = snappier)
     private static final double HOLE_WIDTH = 100;    // pixels, when the ground breaks
 
-    // Limb angles in radians, measured from pointing straight down (negative = to the left)
-    //                                              left leg, right leg, left arm, right arm
-    private static final double[] STANDING_POSE = {-0.45, 0.45, -0.9, 1.0};
-    private static final double[] JUMPING_POSE  = {-0.9, 0.9, -2.4, 2.4};  // legs tucked, arms up
-    private static final double[] FALLING_POSE  = {-0.25, 0.25, -2.8, 2.8}; // arms flung up
+    // A pose is 8 numbers in radians. The first 4 are where each thigh / upper arm points, measured
+    // from straight down (negative = backwards, to the left; the character faces right).
+    // The last 4 are how much each knee and elbow bends. Knees bend backwards, elbows forwards.
+    //                                  left leg, right leg, left arm, right arm, l knee, r knee, l elbow, r elbow
+    private static final double[] STANDING_POSE = {-0.12, 0.12, -0.25, 0.25,   0.05, 0.05,   0.2, 0.2};
+    private static final double[] JUMPING_POSE  = {0.9, 0.5, -2.5, 2.3,        1.9, 1.6,     0.3, 0.3}; // knees up, arms up
+    private static final double[] FALLING_POSE  = {-0.3, 0.3, -2.6, 2.6,       0.3, 0.3,     0.2, 0.2}; // arms flung up
+
+    // Sizes of the body parts, in pixels. The feet are at y = 0 and up is negative.
+    private static final double HIP_Y = -30;
+    private static final double SHOULDER_Y = -54;
+    private static final double THIGH = 16;
+    private static final double SHIN = 14;
+    private static final double UPPER_ARM = 14;
+    private static final double FOREARM = 13;
 
     private final Stage stage;
     private final GameEngine engine = new GameEngine(new Random());
@@ -93,19 +116,24 @@ public class GameScreen {
     private final Group shapeHolder = new Group(); // holds the drawing of the current shape
     private final Group cracks = new Group();
     private final Rectangle hole = new Rectangle(); // the gap in the ground after the 3rd wrong answer
+    private final Ellipse characterGroundShadow = groundShadow();
+    private final Ellipse shapeGroundShadow = groundShadow();
     private ShapeInfo drawnShape;                    // which shape shapeHolder is showing
+    private Color shapeColour;                       // the soft colour it is filled with
+    private final Random random = new Random();
     private TranslateTransition hoverAnimation;
 
     // The character and its moving limbs
     private Group character;
-    private Line leftLeg;
-    private Line rightLeg;
-    private Line leftArm;
-    private Line rightArm;
+    private Polyline leftLeg;
+    private Polyline rightLeg;
+    private Polyline leftArm;
+    private Polyline rightArm;
     private final double[] limbAngles = STANDING_POSE.clone(); // where the limbs are right now
 
     // Overlays
     private VBox pauseMenu;
+    private StackPane howToPlay;
     private VBox endPanel;
     private Label endTitle;
     private Label endInfo;
@@ -121,11 +149,16 @@ public class GameScreen {
         layout.setTop(createTopBar());
         layout.setCenter(createPlayArea());
         layout.setBottom(createBottomBar());
-        layout.getStyleClass().add("game-screen"); // sky colour behind the top bar
+        // Sky colour and paper texture behind the top bar, matching the play area below it
+        layout.setBackground(new Background(
+                List.of(new BackgroundFill(Scenery.SKY_TOP, null, null)),
+                List.of(new BackgroundImage(Scenery.paperTexture(), BackgroundRepeat.REPEAT,
+                        BackgroundRepeat.REPEAT, BackgroundPosition.DEFAULT, BackgroundSize.DEFAULT))));
 
         pauseMenu = createPauseMenu();
         endPanel = createEndPanel();
-        root = new StackPane(layout, pauseMenu, endPanel); // later layers sit on top
+        howToPlay = createHowToPlay(); // shown first, every time the game screen opens
+        root = new StackPane(layout, pauseMenu, endPanel, howToPlay); // later layers sit on top
 
         // A filter sees every key press on this screen before the controls do
         root.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKey);
@@ -195,8 +228,11 @@ public class GameScreen {
         character.layoutYProperty().bind(playArea.heightProperty().multiply(TRACK_Y));
         shapeHolder.layoutYProperty().bind(playArea.heightProperty().multiply(TRACK_Y)); // x moves in render()
 
-        // Back to front: background, ground, cracks, hole, shape, character
-        playArea.getChildren().addAll(scenery.node(), track, cracks, hole, shapeHolder, character);
+        shapeHolder.setEffect(shadow());
+
+        // Back to front: background, ground, cracks, hole, shadows on the ground, shape, character
+        playArea.getChildren().addAll(scenery.node(), track, cracks, hole,
+                shapeGroundShadow, characterGroundShadow, shapeHolder, character);
 
         startMessage = new Label("Press Space to start");
         startMessage.getStyleClass().add("start-message");
@@ -216,19 +252,58 @@ public class GameScreen {
         hoverAnimation.play();
     }
 
-    /** Stick figure with its feet at (0, 0). The limbs are kept in fields so render() can swing them. */
+    /**
+     * Stick figure with its feet at (0, 0), facing right. Each arm and leg has two parts
+     * (thigh + shin, upper arm + forearm), so knees and elbows bend while it runs and jumps.
+     * The limbs are kept in fields so render() can move them.
+     * It is drawn bolder than the background (thick lines, a solid body, a white head with an eye)
+     * and casts a soft shadow, so it stands out from the scenery.
+     */
     private Group createCharacter() {
-        leftLeg = new Line(0, -25, 0, 0);  // legs start at the hip
-        rightLeg = new Line(0, -25, 0, 0);
-        leftArm = new Line(0, -48, 0, 0);  // arms start at the shoulder
-        rightArm = new Line(0, -48, 0, 0);
-        Group figure = new Group(
-                Theme.sketch(new Circle(0, -70, 12)),   // head
-                Theme.sketch(new Line(0, -58, 0, -25)), // body
-                Theme.sketch(leftArm), Theme.sketch(rightArm),
-                Theme.sketch(leftLeg), Theme.sketch(rightLeg));
+        leftLeg = limb();
+        rightLeg = limb();
+        leftArm = limb();
+        rightArm = limb();
+
+        Line body = new Line(0, SHOULDER_Y - 4, 0, HIP_Y - 1); // a thick rounded body
+        body.setStroke(Color.BLACK);
+        body.setStrokeWidth(10);
+        body.setStrokeLineCap(StrokeLineCap.ROUND);
+
+        Circle head = new Circle(0, -72, 11, Color.WHITE);
+        head.setStroke(Color.BLACK);
+        head.setStrokeWidth(3.5);
+        Circle eye = new Circle(4.5, -73, 2, Color.BLACK); // looking the way it runs
+
+        // The far arm and leg go behind the body, the near ones in front
+        Group figure = new Group(leftArm, leftLeg, body, rightLeg, rightArm, head, eye);
+        figure.setEffect(shadow());
         applyPose();
         return figure;
+    }
+
+    /** One thick black limb: three points (shoulder or hip, elbow or knee, hand or foot). applyPose() places them. */
+    private static Polyline limb() {
+        Polyline line = new Polyline(0, 0, 0, 0, 0, 0);
+        line.setStroke(Color.BLACK);
+        line.setStrokeWidth(5);
+        line.setStrokeLineCap(StrokeLineCap.ROUND);
+        line.setStrokeLineJoin(StrokeLineJoin.ROUND);
+        return line;
+    }
+
+    /** A soft shadow down and to the right, used on the character and the shapes. */
+    private static DropShadow shadow() {
+        return new DropShadow(BlurType.GAUSSIAN, Color.rgb(0, 0, 0, 0.35), 8, 0, 3, 4);
+    }
+
+    /** A dark oval on the ground under something, to show where it is when it jumps or hovers. */
+    private static Ellipse groundShadow() {
+        Ellipse ellipse = new Ellipse(0, 0, 20, 5);
+        ellipse.setFill(Color.rgb(0, 0, 0, 0.25));
+        ellipse.setEffect(new GaussianBlur(3));
+        ellipse.setMouseTransparent(true);
+        return ellipse;
     }
 
     // ===================== Cracks =====================
@@ -310,14 +385,19 @@ public class GameScreen {
         HBox inputRow = new HBox(answerInput, submitButton);
         VBox inputArea = new VBox(6, inputRow, hintLabel);
         inputArea.setAlignment(Pos.CENTER_RIGHT);
-        inputArea.setMaxWidth(460);
+        inputArea.setMaxWidth(600);
 
         BorderPane bottomBar = new BorderPane();
         bottomBar.setCenter(inputArea);
         bottomBar.setLeft(pauseButton);
         BorderPane.setAlignment(pauseButton, Pos.BOTTOM_LEFT);
         bottomBar.setPadding(new Insets(20, 40, 30, 40));
-        bottomBar.getStyleClass().add("ground-bar"); // brown, so the ground carries on under the answer box
+        bottomBar.getStyleClass().add("ground-bar");
+        // The same brown and paper texture as the dirt, so the ground carries on under the answer box
+        bottomBar.setBackground(new Background(
+                List.of(new BackgroundFill(Scenery.GROUND, null, null)),
+                List.of(new BackgroundImage(Scenery.paperTexture(), BackgroundRepeat.REPEAT,
+                        BackgroundRepeat.REPEAT, BackgroundPosition.DEFAULT, BackgroundSize.DEFAULT))));
         return bottomBar;
     }
 
@@ -341,6 +421,43 @@ public class GameScreen {
         menu.getStyleClass().add("pause-overlay");
         menu.setVisible(false);
         return menu;
+    }
+
+    /** The "How to play" pop-up: a short list of the rules, closed with the button, Space, Enter or Esc. */
+    private StackPane createHowToPlay() {
+        Label title = new Label("How to play");
+        title.getStyleClass().add("details-title");
+
+        VBox steps = new VBox(10,
+                howToStep("1.  Press Space to start running."),
+                howToStep("2.  A shape slides in and stops in front of you. Type its name and press Enter to jump over it."),
+                howToStep("3.  Each shape is worth 10 points. Get 3 in a row for +10 bonus, and 4 in a row for +20 more."),
+                howToStep("4.  A wrong answer cracks the ground. After 2 wrong answers you get a hint. The 3rd one and you fall!"),
+                howToStep("5.  Get past 4 shapes in 2 minutes to finish a level. Finish all 5 levels to win."),
+                howToStep("Press Esc any time to pause."));
+
+        Button go = menuButton("Let's go!", this::closeHowToPlay);
+
+        VBox card = new VBox(18, title, steps, go);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().add("details-card");
+        card.setMaxSize(640, Region.USE_PREF_SIZE);
+
+        StackPane overlay = new StackPane(card);
+        overlay.getStyleClass().add("pause-overlay");
+        return overlay;
+    }
+
+    private Label howToStep(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("how-to-text");
+        label.setWrapText(true);
+        return label;
+    }
+
+    private void closeHowToPlay() {
+        howToPlay.setVisible(false);
+        root.requestFocus(); // so the next Space starts the game
     }
 
     /** One panel for Level finished, Game over and Congratulations; showEndPanel fills it in. */
@@ -428,6 +545,14 @@ public class GameScreen {
     // ===================== Player actions → engine =====================
 
     private void handleKey(KeyEvent e) {
+        if (howToPlay.isVisible()) {
+            // While the pop-up is open, Space, Enter or Esc only closes it (so Space doesn't start the game yet)
+            if (e.getCode() == KeyCode.SPACE || e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.ESCAPE) {
+                closeHowToPlay();
+                e.consume();
+            }
+            return;
+        }
         if (e.getCode() == KeyCode.SPACE && engine.state() == GameState.WAITING_TO_START) {
             engine.start();
             e.consume(); // the Space has been used; don't type it anywhere
@@ -465,8 +590,12 @@ public class GameScreen {
         if (hoverAnimation != null) {
             hoverAnimation.play();
         }
-        answerInput.setDisable(false);
-        answerInput.requestFocus();
+        if (engine.state() == GameState.WAITING_TO_START) {
+            root.requestFocus(); // paused before starting: focus the screen so Space starts the game
+        } else {
+            answerInput.setDisable(false);
+            answerInput.requestFocus();
+        }
     }
 
     private void restart() {
@@ -565,7 +694,7 @@ public class GameScreen {
         hintLabel.setText(engine.hint() == null ? "" : "Hint: " + engine.hint());
 
         // Which layers show
-        startMessage.setVisible(state == GameState.WAITING_TO_START);
+        startMessage.setVisible(state == GameState.WAITING_TO_START && !howToPlay.isVisible());
         pauseMenu.setVisible(state == GameState.PAUSED);
         endPanel.setVisible(state == GameState.LEVEL_FINISHED || state == GameState.GAME_OVER
                 || state == GameState.CONGRATULATIONS);
@@ -623,6 +752,19 @@ public class GameScreen {
         };
         character.setTranslateY(y);
         poseCharacter(state, seconds);
+
+        // Shadows on the ground: smaller and lighter the higher the character jumps; gone once it falls
+        double lift = Math.max(0, -y) / JUMP_HEIGHT; // 0 on the ground, 1 at the top of a jump
+        characterGroundShadow.setVisible(!(fell && (state == GameState.FALLING || state == GameState.GAME_OVER)));
+        characterGroundShadow.setCenterX(width * CHARACTER_X);
+        characterGroundShadow.setCenterY(groundY + 2);
+        characterGroundShadow.setScaleX(1 - 0.5 * lift);
+        characterGroundShadow.setOpacity(1 - 0.6 * lift);
+
+        shapeGroundShadow.setVisible(shapeHolder.isVisible());
+        shapeGroundShadow.setCenterX(shapeHolder.getLayoutX());
+        shapeGroundShadow.setCenterY(groundY + 2);
+        shapeGroundShadow.setRadiusX(34);
     }
 
     /** Moves the limbs a little closer to the pose for this state each frame, so changes look smooth. */
@@ -630,8 +772,14 @@ public class GameScreen {
         double[] target = switch (state) {
             case RUNNING, OBSTACLE_APPROACHING, BETWEEN_OBSTACLES -> {
                 double swing = Math.sin(runTime * STRIDE_SPEED); // -1 to 1 and back, over and over
-                // Legs swing opposite each other, and each arm swings opposite its leg
-                yield new double[] {0.7 * swing, -0.7 * swing, -0.3 - 0.8 * swing, 0.3 + 0.8 * swing};
+                double leftLegAngle = 0.7 * swing;
+                double rightLegAngle = -0.7 * swing;
+                // Legs swing opposite each other, and each arm swings opposite its leg.
+                // A knee bends most when its leg is behind the body, so the foot kicks up like a runner's.
+                // The elbows stay bent, like a runner's arms.
+                yield new double[] {
+                        leftLegAngle, rightLegAngle, -0.2 - 0.7 * swing, 0.2 + 0.7 * swing,
+                        kneeBend(leftLegAngle), kneeBend(rightLegAngle), 1.4, 1.4};
             }
             case JUMPING -> JUMPING_POSE;
             case FALLING -> FALLING_POSE;
@@ -646,18 +794,31 @@ public class GameScreen {
         applyPose();
     }
 
-    /** Points each limb at its angle in limbAngles. */
-    private void applyPose() {
-        aimLimb(leftLeg, limbAngles[0], 27);
-        aimLimb(rightLeg, limbAngles[1], 27);
-        aimLimb(leftArm, limbAngles[2], 20);
-        aimLimb(rightArm, limbAngles[3], 20);
+    /** How much a running leg's knee bends: a little when it is in front, a lot when it is behind. */
+    private static double kneeBend(double legAngle) {
+        return 0.3 + 1.2 * Math.max(0, -legAngle / 0.7);
     }
 
-    /** Sets the end of a limb from its start point, an angle from straight down, and a length. */
-    private static void aimLimb(Line limb, double angle, double length) {
-        limb.setEndX(limb.getStartX() + Math.sin(angle) * length);
-        limb.setEndY(limb.getStartY() + Math.cos(angle) * length);
+    /** Places every limb from the angles and bends in limbAngles. */
+    private void applyPose() {
+        // Knees bend backwards (the shin turns back), elbows forwards (the forearm turns forward)
+        bendLimb(leftLeg, HIP_Y, limbAngles[0], -limbAngles[4], THIGH, SHIN);
+        bendLimb(rightLeg, HIP_Y, limbAngles[1], -limbAngles[5], THIGH, SHIN);
+        bendLimb(leftArm, SHOULDER_Y, limbAngles[2], limbAngles[6], UPPER_ARM, FOREARM);
+        bendLimb(rightArm, SHOULDER_Y, limbAngles[3], limbAngles[7], UPPER_ARM, FOREARM);
+    }
+
+    /**
+     * Sets the 3 points of a limb. It starts at (0, startY); the first part points at `angle`
+     * from straight down, and the second part turns a further `bend` at the joint.
+     */
+    private static void bendLimb(Polyline limb, double startY, double angle, double bend,
+                                 double firstLength, double secondLength) {
+        double jointX = Math.sin(angle) * firstLength;
+        double jointY = startY + Math.cos(angle) * firstLength;
+        double endX = jointX + Math.sin(angle + bend) * secondLength;
+        double endY = jointY + Math.cos(angle + bend) * secondLength;
+        limb.getPoints().setAll(0.0, startY, jointX, jointY, endX, endY);
     }
 
     /** Swaps in the drawing for the engine's current shape when it changes. */
@@ -670,7 +831,8 @@ public class GameScreen {
         if (hoverAnimation != null) {
             hoverAnimation.stop();
         }
-        Node drawing = ShapeLibrary.draw(shape.name());
+        shapeColour = ShapeLibrary.randomSoftColour(random, shapeColour); // never the same colour twice in a row
+        Node drawing = ShapeLibrary.draw(shape.name(), shapeColour);
         shapeHolder.getChildren().setAll(drawing);
         startHovering(drawing);
     }

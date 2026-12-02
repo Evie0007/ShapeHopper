@@ -17,7 +17,7 @@ public class Theme {
     }
 
     /** Gives a shape the black-outline look from style.css. */
-    public static Shape sketch(Shape shape) {
+    public static <T extends Shape> T sketch(T shape) { // gives back the same kind of shape it was given
         shape.getStyleClass().add("sketch");
         return shape;
     }

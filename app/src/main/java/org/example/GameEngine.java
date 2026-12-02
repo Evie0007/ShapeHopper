@@ -115,9 +115,12 @@ public class GameEngine {
         }
     }
 
-    /** Pause button. Remembers the state so Resume can go back to it. */
+    /**
+     * Pause button. Remembers the state so Resume can go back to it.
+     * Works while playing and also before the game starts, so the player can still reach Home.
+     */
     public void pause() {
-        if (state.isPlaying()) {
+        if (state.isPlaying() || state == GameState.WAITING_TO_START) {
             stateBeforePause = state;
             setState(GameState.PAUSED); // setState, not changeState: keep timeInState for Resume
         }

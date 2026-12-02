@@ -254,6 +254,14 @@ class GameEngineTest {
     }
 
     @Test
+    void canPauseBeforeTheGameStarts() {
+        engine.pause();
+        assertEquals(GameState.PAUSED, engine.state());
+        engine.resume();
+        assertEquals(GameState.WAITING_TO_START, engine.state());
+    }
+
+    @Test
     void resumeContinuesPartWayThroughATimedState() {
         engine.start();
         engine.tick(2);    // 2 of the 3 seconds of running
