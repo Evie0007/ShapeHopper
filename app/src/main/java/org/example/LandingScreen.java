@@ -50,16 +50,14 @@ public class LandingScreen {
         Button startButton = menuButton("Start");
         Button galleryButton = menuButton("Shapes Gallery");
         Button historyButton = menuButton("History");
-        Button aboutButton = menuButton("About");
         Button exitButton = menuButton("Exit");
 
         startButton.setOnAction(e -> Navigator.show(stage, new GameScreen(stage).build()));
         galleryButton.setOnAction(e -> Navigator.show(stage, new GalleryScreen(stage).build()));
         historyButton.setOnAction(e -> Navigator.show(stage, new HistoryScreen(stage).build()));
-        aboutButton.setOnAction(e -> System.out.println("About: coming soon"));
         exitButton.setOnAction(e -> stage.close());
 
-        VBox menu = new VBox(14, title, startButton, galleryButton, historyButton, aboutButton, exitButton);
+        VBox menu = new VBox(14, title, startButton, galleryButton, historyButton, exitButton);
         menu.setAlignment(Pos.CENTER);
         return menu;
     }
