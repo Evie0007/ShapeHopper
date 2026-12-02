@@ -8,6 +8,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Saves finished games to a text file, one line each, and reads them back.
@@ -66,10 +68,14 @@ public class ScoreHistory {
 
     /** How many different shapes the player has ever answered correctly. */
     public static long shapesDiscovered(List<GameResult> results) {
+        return discoveredNames(results).size();
+    }
+
+    /** The names of every shape the player has ever answered correctly, each once. */
+    public static Set<String> discoveredNames(List<GameResult> results) {
         return results.stream()
                 .flatMap(result -> result.shapesPassed().stream()) // all shape names from all games
-                .distinct()                                         // count each shape once
-                .count();
+                .collect(Collectors.toSet());                       // a set keeps each name once
     }
 
     /** The most recent games first, at most `count` of them. */

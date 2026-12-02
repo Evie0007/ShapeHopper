@@ -1,9 +1,11 @@
 package org.example;
 
 import java.util.List;
+import java.util.Random;
 
 import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.paint.Color;
 import javafx.scene.shape.Arc;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.Circle;
@@ -37,7 +39,7 @@ public class ShapeLibrary {
             case "cross"         -> Theme.sketch(new Polygon(
                                         -12, -40, 12, -40, 12, -12, 40, -12, 40, 12, 12, 12,
                                         12, 40, -12, 40, -12, 12, -40, 12, -40, -12, -12, -12));
-            case "ring"          -> new Group(Theme.sketch(new Circle(38)), Theme.sketch(new Circle(18)));
+            case "ring"          -> Theme.sketch(Shape.subtract(new Circle(38), new Circle(18))); // a real hole, so a fill skips it
             case "semicircle"    -> semicircle();
             case "parallelogram" -> Theme.sketch(new Polygon(-22, -28, 50, -28, 22, 28, -50, 28));
 
@@ -57,6 +59,52 @@ public class ShapeLibrary {
             case "chevron"        -> Theme.sketch(new Polygon(-36, -38, -6, -38, 34, 0, -6, 38, -36, 38, 4, 0));
             default -> throw new IllegalArgumentException("Unknown shape: " + name);
         };
+    }
+
+    /** Soft pastel colours for filling shapes. */
+    public static final List<Color> SOFT_COLOURS = List.of(
+            Color.web("#ffd6d6"), // pink
+            Color.web("#ffe2bf"), // peach
+            Color.web("#fff1a8"), // butter yellow
+            Color.web("#d3f2c4"), // mint
+            Color.web("#c9e6ff"), // sky blue
+            Color.web("#dccdff"), // lavender
+            Color.web("#ffd0ea"), // rose
+            Color.web("#c6efe9")); // aqua
+
+    /** The named shape, filled with `fill` inside its black outline. */
+    public static Node draw(String name, Color fill) {
+        Node drawing = draw(name);
+        fillAll(drawing, fill);
+        return drawing;
+    }
+
+    /** A random soft colour that is different from `notThis` (pass null to allow any). */
+    public static Color randomSoftColour(Random random, Color notThis) {
+        Color colour;
+        do {
+            colour = SOFT_COLOURS.get(random.nextInt(SOFT_COLOURS.size()));
+        } while (colour.equals(notThis));
+        return colour;
+    }
+
+    /**
+     * Fills a shape, or every shape inside a group (null = no fill). An inline style is used because the
+     * "sketch" style in style.css sets the fill to transparent, and inline styles win over the stylesheet.
+     */
+    public static void fillAll(Node node, Color fill) {
+        if (node instanceof Shape shape) {
+            // null puts back the see-through fill from style.css (black outline only)
+            shape.setStyle(fill == null ? "" : "-fx-fill: " + toWeb(fill) + ";");
+        } else if (node instanceof Group group) {
+            group.getChildren().forEach(child -> fillAll(child, fill));
+        }
+    }
+
+    /** Color.web("#ffd6d6") → "#ffd6d6", the form CSS understands. */
+    private static String toWeb(Color c) {
+        return String.format("#%02x%02x%02x",
+                (int) Math.round(c.getRed() * 255), (int) Math.round(c.getGreen() * 255), (int) Math.round(c.getBlue() * 255));
     }
 
     /** Equal sides, one corner pointing up (pentagon, hexagon). */

@@ -74,4 +74,23 @@ class ShapeCatalogTest {
             ShapeLibrary.draw(shape.name()); // throws if the name is unknown
         }
     }
+
+    @Test
+    void everyShapeHasAFunFact() {
+        for (ShapeInfo shape : ShapeCatalog.ALL) {
+            assertFalse(shape.fact().isBlank(), shape.name() + " has no fun fact");
+        }
+    }
+
+    @Test
+    void sideAndCornerCountsMatchThePolygonNames() {
+        String[] polygons = {"triangle", "square", "pentagon", "hexagon", "heptagon", "octagon", "nonagon", "decagon"};
+        int[] counts = {3, 4, 5, 6, 7, 8, 9, 10};
+        for (int i = 0; i < polygons.length; i++) {
+            String name = polygons[i];
+            ShapeInfo shape = ShapeCatalog.ALL.stream().filter(s -> s.name().equals(name)).findFirst().orElseThrow();
+            assertEquals(counts[i], shape.sides(), name + " sides");
+            assertEquals(counts[i], shape.corners(), name + " corners");
+        }
+    }
 }
