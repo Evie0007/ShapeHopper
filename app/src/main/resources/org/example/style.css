@@ -197,6 +197,19 @@
     -fx-text-fill: #555555;
 }
 
+/* Background colours that match Scenery: sky on top, brown ground under the answer box */
+.game-screen {
+    -fx-background-color: #e4f5f4;
+}
+
+.ground-bar {
+    -fx-background-color: #9c7f80;
+}
+
+.ground-bar .hint-label {
+    -fx-text-fill: white; /* readable on the brown */
+}
+
 /* Pause menu and end panel: covers the game so it is clearly stopped */
 .pause-overlay {
     -fx-background-color: rgba(255, 255, 255, 0.92);

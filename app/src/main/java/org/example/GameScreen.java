@@ -6,9 +6,12 @@ import java.util.List;
 import java.util.Random;
 import java.util.stream.Collectors;
 
-import javafx.animation.AnimationTimer;
 import javafx.animation.Animation;
+import javafx.animation.AnimationTimer;
 import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -27,6 +30,7 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polyline;
@@ -41,22 +45,39 @@ import javafx.util.Duration;
  * This class only draws the game and passes the player's actions to the GameEngine;
  * all the rules live in the engine. About 60 times a second the game loop moves time
  * forward in the engine (tick) and redraws the screen from the engine's state (render).
+ *
+ * The character never moves left or right. Instead the world scrolls past it:
+ * the shapes, the ground and the background all move left together while it runs.
  */
 public class GameScreen {
 
     // Where things sit, as fractions of the play area's width or height (0.5 = middle)
-    private static final double TRACK_Y = 0.7;
+    private static final double TRACK_Y = Scenery.GROUND_LINE; // the top of the drawn ground
     private static final double CHARACTER_X = 0.25;
     private static final double SHAPE_START_X = 1.05; // just off the right edge
-    private static final double SHAPE_STOP_X = 0.42;  // where it waits in front of the character
-    private static final double SHAPE_END_X = 0.08;   // where it has moved to after the jump
-    private static final double JUMP_HEIGHT = 150;    // pixels
+    private static final double SHAPE_STOP_X = 0.36;  // where it waits in front of the character
+
+    // How fast the world scrolls, in play-area widths per second. Worked out from the slide-in,
+    // so the shape, the ground and the background all move at exactly the same speed.
+    private static final double WORLD_SPEED = (SHAPE_START_X - SHAPE_STOP_X) / GameEngine.SLIDE_IN_TIME;
+
+    private static final double JUMP_HEIGHT = 150;   // pixels
+    private static final double STRIDE_SPEED = 12;   // how fast the legs swing while running
+    private static final double POSE_SMOOTHING = 18; // how quickly limbs move to a new pose (higher = snappier)
+    private static final double HOLE_WIDTH = 100;    // pixels, when the ground breaks
+
+    // Limb angles in radians, measured from pointing straight down (negative = to the left)
+    //                                              left leg, right leg, left arm, right arm
+    private static final double[] STANDING_POSE = {-0.45, 0.45, -0.9, 1.0};
+    private static final double[] JUMPING_POSE  = {-0.9, 0.9, -2.4, 2.4};  // legs tucked, arms up
+    private static final double[] FALLING_POSE  = {-0.25, 0.25, -2.8, 2.8}; // arms flung up
 
     private final Stage stage;
     private final GameEngine engine = new GameEngine(new Random());
     private final ScoreHistory history = ScoreHistory.forCurrentUser();
     private AnimationTimer gameLoop;
-    private double runTime; // seconds of play, for the little running bob
+    private double runTime;        // seconds spent running, for the stride
+    private double scrollDistance; // pixels the world has scrolled so far
 
     // Parts of the screen that change while playing
     private StackPane root;
@@ -68,11 +89,20 @@ public class GameScreen {
     private Label startMessage;
     private TextField answerInput;
     private Pane playArea;
-    private Group character;
+    private final Scenery scenery = new Scenery();
     private final Group shapeHolder = new Group(); // holds the drawing of the current shape
     private final Group cracks = new Group();
-    private ShapeInfo drawnShape;                   // which shape shapeHolder is showing
+    private final Rectangle hole = new Rectangle(); // the gap in the ground after the 3rd wrong answer
+    private ShapeInfo drawnShape;                    // which shape shapeHolder is showing
     private TranslateTransition hoverAnimation;
+
+    // The character and its moving limbs
+    private Group character;
+    private Line leftLeg;
+    private Line rightLeg;
+    private Line leftArm;
+    private Line rightArm;
+    private final double[] limbAngles = STANDING_POSE.clone(); // where the limbs are right now
 
     // Overlays
     private VBox pauseMenu;
@@ -91,6 +121,7 @@ public class GameScreen {
         layout.setTop(createTopBar());
         layout.setCenter(createPlayArea());
         layout.setBottom(createBottomBar());
+        layout.getStyleClass().add("game-screen"); // sky colour behind the top bar
 
         pauseMenu = createPauseMenu();
         endPanel = createEndPanel();
@@ -133,7 +164,7 @@ public class GameScreen {
         return label;
     }
 
-    // ===================== Center: track, character, shape =====================
+    // ===================== Center: background, track, character, shape =====================
 
     private StackPane createPlayArea() {
         playArea = new Pane();
@@ -147,22 +178,25 @@ public class GameScreen {
 
         Line track = new Line();
         Theme.sketch(track);
-        track.startXProperty().bind(playArea.widthProperty().multiply(0.08));
-        track.endXProperty().bind(playArea.widthProperty().multiply(0.92));
+        track.setStartX(0); // the full width: the ground carries on past both edges as the world scrolls
+        track.endXProperty().bind(playArea.widthProperty());
         track.startYProperty().bind(playArea.heightProperty().multiply(TRACK_Y));
         track.endYProperty().bind(playArea.heightProperty().multiply(TRACK_Y));
 
-        Polyline divider = new Polyline();
-        Theme.sketch(divider);
-        playArea.widthProperty().addListener(e -> drawWave(divider, playArea));
-        playArea.heightProperty().addListener(e -> drawWave(divider, playArea));
+        // Refit the background whenever the window changes size
+        playArea.widthProperty().addListener(e -> scenery.resize(playArea.getWidth(), playArea.getHeight()));
+        playArea.heightProperty().addListener(e -> scenery.resize(playArea.getWidth(), playArea.getHeight()));
+
+        hole.setFill(Color.web("#4a3a3b")); // a dark pit in the ground
+        hole.setVisible(false);
 
         character = createCharacter();
         character.layoutXProperty().bind(playArea.widthProperty().multiply(CHARACTER_X));
         character.layoutYProperty().bind(playArea.heightProperty().multiply(TRACK_Y));
         shapeHolder.layoutYProperty().bind(playArea.heightProperty().multiply(TRACK_Y)); // x moves in render()
 
-        playArea.getChildren().addAll(track, divider, cracks, shapeHolder, character);
+        // Back to front: background, ground, cracks, hole, shape, character
+        playArea.getChildren().addAll(scenery.node(), track, cracks, hole, shapeHolder, character);
 
         startMessage = new Label("Press Space to start");
         startMessage.getStyleClass().add("start-message");
@@ -182,35 +216,68 @@ public class GameScreen {
         hoverAnimation.play();
     }
 
-    /** Stick figure with its feet at (0, 0). */
+    /** Stick figure with its feet at (0, 0). The limbs are kept in fields so render() can swing them. */
     private Group createCharacter() {
-        return new Group(
-                Theme.sketch(new Circle(0, -70, 12)),     // head
-                Theme.sketch(new Line(0, -58, 0, -25)),   // body
-                Theme.sketch(new Line(0, -48, -16, -35)), // left arm
-                Theme.sketch(new Line(0, -48, 16, -38)),  // right arm
-                Theme.sketch(new Line(0, -25, -12, 0)),   // left leg
-                Theme.sketch(new Line(0, -25, 12, 0)));   // right leg
+        leftLeg = new Line(0, -25, 0, 0);  // legs start at the hip
+        rightLeg = new Line(0, -25, 0, 0);
+        leftArm = new Line(0, -48, 0, 0);  // arms start at the shoulder
+        rightArm = new Line(0, -48, 0, 0);
+        Group figure = new Group(
+                Theme.sketch(new Circle(0, -70, 12)),   // head
+                Theme.sketch(new Line(0, -58, 0, -25)), // body
+                Theme.sketch(leftArm), Theme.sketch(rightArm),
+                Theme.sketch(leftLeg), Theme.sketch(rightLeg));
+        applyPose();
+        return figure;
     }
 
-    /** Wavy line along the bottom of the play area. */
-    private void drawWave(Polyline wave, Pane pane) {
-        double baseY = pane.getHeight() - 15;
-        wave.getPoints().clear();
-        for (double x = 0; x <= pane.getWidth(); x += 8) {
-            double y = baseY + Math.sin(x / 90) * 7 + Math.sin(x / 35) * 2;
-            wave.getPoints().addAll(x, y);
-        }
-    }
+    // ===================== Cracks =====================
 
-    /** A zigzag crack in the track near the character; the 2nd one is bigger. */
+    /**
+     * A crack opens in the ground under the character: it draws itself in a quarter of a second
+     * and the play area shakes. The 2nd crack is bigger. Cracks belong to the ground, so they
+     * scroll away with it once the character runs on.
+     */
     private void addCrack(int wrongCount) {
-        double size = 14 * wrongCount;
-        Polyline crack = new Polyline(-size, 0, -size / 3, size * 0.6, size / 4, size * 0.2, size, size);
+        double s = 22 + 12 * wrongCount; // size
+        //                     the main crack going down, zig-zagging      then a small branch to the left
+        Polyline crack = new Polyline(0, 0, -s * 0.3, s * 0.4, s * 0.1, s * 0.65, -s * 0.15, s,
+                                      s * 0.1, s * 0.65, -s * 0.3, s * 0.4, -s * 0.75, s * 0.55);
         Theme.sketch(crack);
-        crack.layoutXProperty().bind(playArea.widthProperty().multiply(CHARACTER_X + 0.04 * wrongCount));
-        crack.layoutYProperty().bind(playArea.heightProperty().multiply(TRACK_Y));
+        // Remember where on the ground it is (in world pixels), so render() can scroll it
+        double offset = playArea.getWidth() * (0.02 + 0.05 * (wrongCount - 1));
+        crack.setUserData(scrollDistance + playArea.getWidth() * CHARACTER_X + offset);
         cracks.getChildren().add(crack);
+
+        // "Draw" the line: a dash as long as the whole crack, slid from hidden to fully shown
+        double length = lengthOf(crack);
+        crack.getStrokeDashArray().setAll(length, length);
+        crack.setStrokeDashOffset(length);
+        new Timeline(new KeyFrame(Duration.seconds(0.25),
+                new KeyValue(crack.strokeDashOffsetProperty(), 0, Interpolator.EASE_OUT))).play();
+
+        shake(6);
+    }
+
+    /** Total length of all the line pieces in a polyline. */
+    private static double lengthOf(Polyline line) {
+        List<Double> p = line.getPoints();
+        double total = 0;
+        for (int i = 2; i < p.size(); i += 2) {
+            total += Math.hypot(p.get(i) - p.get(i - 2), p.get(i + 1) - p.get(i - 1));
+        }
+        return total;
+    }
+
+    /** Wobbles the play area left and right, getting smaller each time. */
+    private void shake(double strength) {
+        Timeline shake = new Timeline();
+        double[] moves = {-1, 0.8, -0.5, 0.3, 0}; // fractions of the strength
+        for (int i = 0; i < moves.length; i++) {
+            shake.getKeyFrames().add(new KeyFrame(Duration.seconds(0.05 * (i + 1)),
+                    new KeyValue(playArea.translateXProperty(), moves[i] * strength)));
+        }
+        shake.play();
     }
 
     // ===================== Bottom: pause, answer box, hint =====================
@@ -250,6 +317,7 @@ public class GameScreen {
         bottomBar.setLeft(pauseButton);
         BorderPane.setAlignment(pauseButton, Pos.BOTTOM_LEFT);
         bottomBar.setPadding(new Insets(20, 40, 30, 40));
+        bottomBar.getStyleClass().add("ground-bar"); // brown, so the ground carries on under the answer box
         return bottomBar;
     }
 
@@ -432,6 +500,9 @@ public class GameScreen {
                     answerInput.setDisable(false);
                     answerInput.requestFocus();      // ready to type
                 }
+                if (to == GameState.FALLING) {
+                    shake(10);                       // a bigger shake as the ground gives way
+                }
                 if (to == GameState.GAME_OVER || to == GameState.CONGRATULATIONS) {
                     saveResult(); // before showEndPanel, so the history it shows includes this game
                 }
@@ -456,21 +527,34 @@ public class GameScreen {
 
             @Override
             public void handle(long now) { // called about 60 times a second; now is in nanoseconds
+                double seconds = 0;
                 if (lastFrame > 0) {
                     // Seconds since the last frame, capped so a hiccup doesn't skip half a jump
-                    double seconds = Math.min((now - lastFrame) / 1_000_000_000.0, 0.1);
+                    seconds = Math.min((now - lastFrame) / 1_000_000_000.0, 0.1);
                     engine.tick(seconds);
-                    runTime += seconds;
+                    if (isWorldMoving(engine.state())) {
+                        runTime += seconds;
+                        scrollDistance += seconds * WORLD_SPEED * playArea.getWidth();
+                    }
                 }
                 lastFrame = now;
-                render();
+                render(seconds);
             }
         };
         gameLoop.start();
     }
 
-    /** Redraws the screen from the engine. The engine is the only place the game's state is kept. */
-    private void render() {
+    /** The world scrolls while the character runs or jumps, and stops while it waits for an answer. */
+    private static boolean isWorldMoving(GameState state) {
+        return state == GameState.RUNNING || state == GameState.OBSTACLE_APPROACHING
+                || state == GameState.JUMPING || state == GameState.BETWEEN_OBSTACLES;
+    }
+
+    /**
+     * Redraws the screen from the engine. The engine is the only place the game's state is kept.
+     * `seconds` is the time since the last frame, used to move the limbs smoothly.
+     */
+    private void render(double seconds) {
         GameState state = engine.state();
 
         // Labels
@@ -493,30 +577,87 @@ public class GameScreen {
 
         double width = playArea.getWidth();
         double height = playArea.getHeight();
+        double groundY = height * TRACK_Y;
         double progress = engine.stateProgress(); // 0 to 1 through the current timed state
+        boolean fell = engine.wrongCount() >= GameEngine.WRONG_ANSWERS_TO_FALL;
 
-        // The shape: slides in, waits, then moves left under the jumping character
+        // Background and cracks scroll with the world
+        scenery.scrollTo(scrollDistance);
+        for (Node crack : cracks.getChildren()) {
+            crack.setLayoutX((Double) crack.getUserData() - scrollDistance);
+            crack.setLayoutY(groundY);
+        }
+
+        // The shape: slides in, waits, then scrolls away under the jumping character
         boolean shapeOnScreen = state == GameState.OBSTACLE_APPROACHING || state == GameState.WAITING_FOR_ANSWER
-                || state == GameState.JUMPING || state == GameState.FALLING;
+                || state == GameState.JUMPING || state == GameState.BETWEEN_OBSTACLES || state == GameState.FALLING;
         shapeHolder.setVisible(shapeOnScreen);
         if (shapeOnScreen) {
             updateShapeDrawing();
             double x = switch (state) {
                 case OBSTACLE_APPROACHING -> between(SHAPE_START_X, SHAPE_STOP_X, progress);
-                case JUMPING -> between(SHAPE_STOP_X, SHAPE_END_X, progress);
+                // After the stop it moves at world speed for the jump, then for the gap
+                case JUMPING -> SHAPE_STOP_X - WORLD_SPEED * GameEngine.JUMP_TIME * progress;
+                case BETWEEN_OBSTACLES -> SHAPE_STOP_X
+                        - WORLD_SPEED * (GameEngine.JUMP_TIME + GameEngine.GAP_TIME * progress);
                 default -> SHAPE_STOP_X;
             };
             shapeHolder.setLayoutX(width * x);
         }
 
-        // The character: jumps in an arc, falls faster and faster, or bobs while running
+        // The hole: opens under the character as it falls, and stays open behind the Game over panel
+        hole.setVisible(fell && (state == GameState.FALLING || state == GameState.GAME_OVER));
+        double holeWidth = HOLE_WIDTH * (state == GameState.FALLING ? Math.min(1, progress * 3) : 1);
+        hole.setX(width * CHARACTER_X - holeWidth / 2);
+        hole.setY(groundY - 2);
+        hole.setWidth(holeWidth);
+        hole.setHeight(height - groundY + 2); // all the way down: a pit the character drops into
+
+        // The character: bobs while running, jumps in an arc, falls faster and faster
         double y = switch (state) {
+            case RUNNING, OBSTACLE_APPROACHING, BETWEEN_OBSTACLES -> -Math.abs(Math.cos(runTime * STRIDE_SPEED)) * 4;
             case JUMPING -> -Math.sin(Math.PI * progress) * JUMP_HEIGHT;
             case FALLING -> progress * progress * height;
-            case RUNNING, BETWEEN_OBSTACLES -> -Math.abs(Math.sin(runTime * 10)) * 4;
+            case GAME_OVER -> fell ? height : 0; // stay out of sight after falling
             default -> 0;
         };
         character.setTranslateY(y);
+        poseCharacter(state, seconds);
+    }
+
+    /** Moves the limbs a little closer to the pose for this state each frame, so changes look smooth. */
+    private void poseCharacter(GameState state, double seconds) {
+        double[] target = switch (state) {
+            case RUNNING, OBSTACLE_APPROACHING, BETWEEN_OBSTACLES -> {
+                double swing = Math.sin(runTime * STRIDE_SPEED); // -1 to 1 and back, over and over
+                // Legs swing opposite each other, and each arm swings opposite its leg
+                yield new double[] {0.7 * swing, -0.7 * swing, -0.3 - 0.8 * swing, 0.3 + 0.8 * swing};
+            }
+            case JUMPING -> JUMPING_POSE;
+            case FALLING -> FALLING_POSE;
+            default -> STANDING_POSE;
+        };
+        // Move a fraction of the way there. The fraction depends on the frame time,
+        // so the motion looks the same on fast and slow computers.
+        double blend = 1 - Math.exp(-seconds * POSE_SMOOTHING);
+        for (int i = 0; i < limbAngles.length; i++) {
+            limbAngles[i] += (target[i] - limbAngles[i]) * blend;
+        }
+        applyPose();
+    }
+
+    /** Points each limb at its angle in limbAngles. */
+    private void applyPose() {
+        aimLimb(leftLeg, limbAngles[0], 27);
+        aimLimb(rightLeg, limbAngles[1], 27);
+        aimLimb(leftArm, limbAngles[2], 20);
+        aimLimb(rightArm, limbAngles[3], 20);
+    }
+
+    /** Sets the end of a limb from its start point, an angle from straight down, and a length. */
+    private static void aimLimb(Line limb, double angle, double length) {
+        limb.setEndX(limb.getStartX() + Math.sin(angle) * length);
+        limb.setEndY(limb.getStartY() + Math.cos(angle) * length);
     }
 
     /** Swaps in the drawing for the engine's current shape when it changes. */
