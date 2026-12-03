@@ -1,0 +1,499 @@
+/* ShapeHopper web version: the same black-and-white sketch style as style.css in the Java app */
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    height: 100%;
+    background: white;
+    color: black;
+    /* The handwritten font the desktop version picks (Theme.handwrittenFont) */
+    font-family: "Chalkboard SE", "Segoe Print", "Comic Sans MS", "Comic Neue", cursive;
+}
+
+button, input {
+    font-family: inherit;
+    color: black;
+}
+
+#app {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+}
+
+.screen {
+    position: absolute;
+    inset: 0;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* Adds the paper texture on top of an element's background colour (the colour is set in game.js) */
+.paper {
+    background-image: var(--paper);
+}
+
+/* --- Shapes --- */
+
+.sketch {
+    fill: transparent;
+    stroke: black;
+    stroke-width: 3px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* --- Home --- */
+
+.landing-background {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* Each shape gently floats up 18px and back down (the length is set per shape in landing.js) */
+.floating {
+    animation: float 3s ease-in-out infinite alternate;
+}
+
+@keyframes float {
+    to { transform: translateY(-18px); }
+}
+
+.menu {
+    position: relative; /* in front of the floating shapes */
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+}
+
+#title {
+    margin: 0;
+    font-size: 72px;
+    font-weight: bold;
+    padding-bottom: 30px; /* space below the title */
+}
+
+/* Menu buttons */
+.menu-button {
+    width: 220px;
+    padding: 8px 0;
+    font-size: 20px;
+    background: white;
+    border: 2px solid black;
+    border-radius: 0;
+    cursor: pointer;
+}
+
+.menu-button:hover {
+    background: black;
+    color: white;
+}
+
+.menu-button:active {
+    transform: translateY(1px);
+}
+
+/* --- Shared: screen titles and Back --- */
+
+.page {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 30px 50px;
+    overflow-y: auto;
+}
+
+.page-top {
+    text-align: center;
+}
+
+.screen-title {
+    margin: 0;
+    font-size: 44px;
+    font-weight: bold;
+    padding-bottom: 20px;
+}
+
+.back-button {
+    align-self: flex-start;
+    margin-top: 20px;
+    background: transparent;
+    border: none;
+    font-size: 22px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.back-button:hover {
+    text-decoration: underline;
+}
+
+/* --- Game screen --- */
+
+.game-screen {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Level on the left, title in the middle, score / time / progress on the right */
+.top-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 20px 40px;
+    gap: 20px;
+}
+
+.hud-right {
+    display: flex;
+    justify-content: flex-end;
+    gap: 28px;
+}
+
+.hud-label {
+    font-size: 22px;
+    white-space: nowrap;
+}
+
+#game-title {
+    font-size: 30px;
+    font-weight: bold;
+}
+
+.play-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.play-area {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.start-message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 30px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* Pause button on the left, the answer box in the middle */
+.bottom-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr); /* minmax: the box may shrink to fit a phone screen */
+    align-items: end;
+    padding: 20px 40px 30px;
+}
+
+.input-area {
+    justify-self: center;
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.input-row {
+    display: flex;
+}
+
+.answer-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 24px;
+    background: white;
+    border: 2px solid black;
+    border-radius: 0;
+    padding: 12px 16px;
+    outline: none;
+}
+
+.answer-input::placeholder {
+    color: #888888;
+}
+
+/* Stay solid white even while the box is turned off (before the game starts, on the end screens) */
+.answer-input:disabled {
+    opacity: 1;
+    background: white;
+    color: black;
+}
+
+.submit-button {
+    background: white;
+    border: 2px solid black;
+    border-left: none;
+    border-radius: 0;
+    padding: 0 20px;
+    cursor: pointer;
+}
+
+.submit-button:hover {
+    background: black;
+}
+
+.check-icon {
+    fill: none;
+    stroke: black;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.submit-button:hover .check-icon {
+    stroke: white;
+}
+
+.hint-label {
+    min-height: 24px; /* keep the space even when empty, so nothing jumps around */
+    font-size: 16px;
+    color: #555555;
+    text-align: right;
+}
+
+.page-top .hint-label {
+    text-align: center;
+}
+
+.ground-bar .hint-label {
+    color: white; /* readable on the brown */
+}
+
+.pause-button {
+    width: 48px;
+    height: 48px;
+    font-size: 16px;
+    font-weight: bold;
+    background: white;
+    border: 2px solid black;
+    border-radius: 24px;
+    cursor: pointer;
+}
+
+.pause-button:hover {
+    background: black;
+    color: white;
+}
+
+/* Pause menu, end panel and pop-ups: cover the screen so the game is clearly stopped */
+.overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 16px;
+    overflow-y: auto;
+}
+
+.pause-overlay {
+    background: rgba(255, 255, 255, 0.92);
+}
+
+.overlay-title {
+    font-size: 60px;
+    font-weight: bold;
+    padding-bottom: 10px;
+    text-align: center;
+}
+
+.overlay-info {
+    font-size: 24px;
+    padding-bottom: 16px;
+    text-align: center;
+    white-space: pre-wrap; /* keep the spaces and line breaks in the text */
+}
+
+/* --- Pop-up cards: How to play and the Shape Gallery details --- */
+
+.details-card {
+    background: white;
+    border: 3px solid black;
+    padding: 24px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    max-width: 620px;
+    width: 100%;
+}
+
+.how-to-card {
+    max-width: 640px;
+    gap: 18px;
+}
+
+.how-to-steps p {
+    margin: 0 0 10px;
+}
+
+.details-title {
+    font-size: 40px;
+    font-weight: bold;
+    text-align: center;
+}
+
+.how-to-text {
+    font-size: 19px;
+}
+
+/* Headings on the left, text on the right; long text wraps inside its own column */
+.details-table {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 380px);
+    column-gap: 16px;
+    row-gap: 10px;
+}
+
+.details-heading {
+    font-size: 18px;
+    color: #777777;
+    text-align: right;
+    padding-top: 2px; /* line up with the bigger text next to it */
+}
+
+.details-text {
+    font-size: 20px;
+    line-height: 1.3;
+    white-space: pre-wrap;
+}
+
+.details-found {
+    font-size: 18px;
+    color: #2f7d3a;
+    text-align: center;
+    margin: 6px 0;
+}
+
+.details-picture svg {
+    display: block;
+    overflow: visible;
+}
+
+.details-buttons {
+    display: flex;
+    gap: 14px;
+}
+
+.details-buttons .menu-button {
+    width: 160px;
+}
+
+/* --- Shape Gallery --- */
+
+.gallery-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 110px); /* 7 across on a wide screen, like the sketch */
+    gap: 30px;
+    justify-content: center;
+    align-content: center;
+    max-width: 950px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.gallery-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 120ms;
+}
+
+.gallery-card svg {
+    overflow: visible;
+}
+
+.gallery-card:hover {
+    transform: scale(1.1);
+}
+
+.shape-name {
+    font-size: 16px;
+}
+
+/* --- History --- */
+
+.history-content {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: 120px;
+}
+
+.stats {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.stat-label {
+    font-size: 22px;
+    white-space: pre; /* keep the double space after each colon */
+}
+
+.record-label {
+    font-size: 20px;
+    padding-left: 20px;
+    white-space: pre;
+}
+
+.mascot-box {
+    flex: none;
+    overflow: visible;
+}
+
+.mascot-body {
+    cursor: pointer;
+}
+
+.mascot-text {
+    font-size: 22px;
+    font-family: inherit;
+}
+
+/* --- Small screens (phones) --- */
+
+@media (max-width: 700px) {
+    #title { font-size: 48px; }
+    .top-bar { padding: 10px 16px; grid-template-columns: auto 1fr; }
+    #game-title { display: none; }
+    .hud-right { gap: 14px; }
+    .hud-label { font-size: 18px; }
+    .bottom-bar { padding: 12px 16px 16px; column-gap: 12px; }
+    .page { padding: 20px 16px; }
+    .screen-title { font-size: 34px; }
+    .overlay-title { font-size: 42px; }
+    .details-card { padding: 18px 16px; }
+    .details-table { grid-template-columns: 80px minmax(0, 1fr); }
+    .details-buttons .menu-button { width: auto; flex: 1; padding: 8px 6px; }
+    .gallery-grid { gap: 20px; }
+}

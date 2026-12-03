@@ -6,6 +6,8 @@
 
 ### CS 152 Programming Paradigms · San José State University · Fall 2026
 
+**[▶ Play it in your browser](https://evie0007.github.io/ShapeHopper/)**
+
 </div>
 
 ---
@@ -71,6 +73,23 @@ flowchart LR
 app/src/main/java/org/example/   the code: engine (GameEngine, ShapeCatalog...) and screens
 app/src/main/resources/          style.css: colors, fonts, buttons
 app/src/test/java/org/example/   53 tests for the engine
+docs/                            the web version, served by GitHub Pages
+```
+
+### The web version
+
+Browsers can't run JavaFX, so `docs/` has a copy of the game in HTML,
+CSS and JavaScript for the [browser link](https://evie0007.github.io/ShapeHopper/).
+Each JavaScript file matches a Java class (`engine.js` is `GameEngine`,
+`scenery.js` is `Scenery`, and so on) and follows the same rules. Scores are
+saved in the browser instead of a file. When you change a rule in the Java
+code, change it in `docs/js/` too.
+
+To try the web version on your own computer:
+
+```bash
+cd docs
+python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
 ### What happens during a level
